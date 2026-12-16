@@ -14,7 +14,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
@@ -91,9 +90,9 @@ class HomeActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        addSection(content, "FAVORITES", "Hold OK on an app to add or remove it", ::favoritesRow)
-        addSection(content, "RECENTLY USED", "Your last opened apps appear here", ::recentRow)
-        addSection(content, "ALL APPS", "Scroll sideways to see every installed app", ::allAppsRow)
+        favoritesRow = addSection(content, "FAVORITES", "Hold OK on an app to add or remove it")
+        recentRow = addSection(content, "RECENTLY USED", "Your last opened apps appear here")
+        allAppsRow = addSection(content, "ALL APPS", "Scroll sideways to see every installed app")
 
         setContentView(root)
         loadApps()
@@ -103,7 +102,7 @@ class HomeActivity : Activity() {
         root.requestFocus()
     }
 
-    private fun addSection(parent: LinearLayout, heading: String, hint: String, rowSetter: (LinearLayout) -> Unit) {
+    private fun addSection(parent: LinearLayout, heading: String, hint: String): LinearLayout {
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val title = TextView(this).apply {
             text = heading; textSize = 15f; letterSpacing = .18f
@@ -118,7 +117,6 @@ class HomeActivity : Activity() {
             topMargin = dp(12)
         })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        rowSetter(row)
         val horizontal = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             isFillViewport = false
@@ -126,6 +124,7 @@ class HomeActivity : Activity() {
             addView(row, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(116)))
         }
         parent.addView(horizontal, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(116)))
+        return row
     }
 
     private fun loadApps() {
@@ -184,13 +183,6 @@ class HomeActivity : Activity() {
             setOnLongClickListener {
                 toggleFavorite(pkg)
                 true
-            }
-            setOnKeyListener { _, keyCode, event ->
-                if (event.action == KeyEvent.ACTION_DOWN &&
-                    (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) &&
-                    event.repeatCount > 0) {
-                    toggleFavorite(pkg); true
-                } else false
             }
             contentDescription = info.loadLabel(pm).toString() + if (favorite) ", favorite. Hold select to remove." else ". Hold select to add to favorites."
         }
