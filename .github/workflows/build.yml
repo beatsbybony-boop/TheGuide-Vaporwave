@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, custom-fire-tv-launcher]
   workflow_dispatch:
 
 permissions:
@@ -35,7 +35,8 @@ jobs:
           name: TVGuide-apk
           path: TVGuide.apk
 
-      - name: Publish a release (easy download link for the Fire Stick)
+      - name: Publish a release (main branch only)
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
