@@ -131,7 +131,6 @@ class HomeActivity : Activity() {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         launchableApps.clear()
         launchableApps.addAll(pm.queryIntentActivities(intent, 0)
-            .filter { it.activityInfo.packageName != packageName }
             .sortedBy { it.loadLabel(pm).toString().lowercase(Locale.US) })
         appRow.removeAllViews()
         val visible = launchableApps.take(7)
