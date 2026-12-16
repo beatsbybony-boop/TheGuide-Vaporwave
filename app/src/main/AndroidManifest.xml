@@ -21,6 +21,7 @@
 
         <activity
             android:name=".HomeActivity"
+            android:label="Home"
             android:banner="@drawable/banner"
             android:icon="@drawable/ic_launcher"
             android:exported="true"
