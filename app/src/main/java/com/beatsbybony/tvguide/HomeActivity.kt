@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
@@ -130,10 +131,16 @@ class HomeActivity : Activity() {
     private fun loadApps() {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         apps.clear()
-        apps.addAll(pm.queryIntentActivities(intent, 0)
+        val discovered = pm.queryIntentActivities(intent, 0)
             .filter { it.activityInfo.packageName != packageName }
             .distinctBy { it.activityInfo.packageName }
+        val savedOrder = prefs.getString("app_order", "").orEmpty().split("|").filter { it.isNotBlank() }
+        val byPackage = discovered.associateBy { it.activityInfo.packageName }
+        val ordered = savedOrder.mapNotNull { byPackage[it] }.toMutableList()
+        val alreadyOrdered = ordered.map { it.activityInfo.packageName }.toSet()
+        ordered.addAll(discovered.filter { it.activityInfo.packageName !in alreadyOrdered }
             .sortedBy { it.loadLabel(pm).toString().lowercase(Locale.US) })
+        apps.addAll(ordered)
         appByPackage.clear()
         apps.forEach { appByPackage[it.activityInfo.packageName] = it }
         rebuildRows()
@@ -147,8 +154,7 @@ class HomeActivity : Activity() {
 
         val favoritePackages = prefs.getStringSet("favorites", emptySet()) ?: emptySet()
         val recentPackages = prefs.getString("recent", "").orEmpty().split("|").filter { it.isNotBlank() }
-        val favoriteApps = favoritePackages.mapNotNull { appByPackage[it] }
-            .sortedBy { it.loadLabel(pm).toString().lowercase(Locale.US) }
+        val favoriteApps = apps.filter { favoritePackages.contains(it.activityInfo.packageName) }
         val recentApps = recentPackages.distinct().mapNotNull { appByPackage[it] }
 
         if (favoriteApps.isEmpty()) addEmptyMessage(favoritesRow, "No favorites yet — hold OK on an app below")
@@ -180,11 +186,24 @@ class HomeActivity : Activity() {
             setPadding(dp(7), dp(6), dp(7), dp(5))
             onFocusChangeListener = View.OnFocusChangeListener { v, focused -> v.background = tileBackground(focused) }
             setOnClickListener { launchApp(info) }
+            var longPressHandled = false
             setOnLongClickListener {
-                toggleFavorite(pkg)
+                longPressHandled = true
+                showAppOptions(info)
                 true
             }
-            contentDescription = info.loadLabel(pm).toString() + if (favorite) ", favorite. Hold select to remove." else ". Hold select to add to favorites."
+            setOnKeyListener { _, keyCode, event ->
+                if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) &&
+                    event.action == KeyEvent.ACTION_DOWN && event.isLongPress && !longPressHandled) {
+                    longPressHandled = true
+                    showAppOptions(info)
+                    true
+                } else {
+                    if (event.action == KeyEvent.ACTION_UP) longPressHandled = false
+                    false
+                }
+            }
+            contentDescription = info.loadLabel(pm).toString() + if (favorite) ", favorite. Hold select for app options." else ". Hold select for app options."
         }
         val icon = ImageView(this).apply {
             setImageDrawable(info.loadIcon(pm))
@@ -198,6 +217,41 @@ class HomeActivity : Activity() {
         }
         tile.addView(label, LinearLayout.LayoutParams(dp(106), dp(34)))
         return tile
+    }
+
+    private fun showAppOptions(info: android.content.pm.ResolveInfo) {
+        val pkg = info.activityInfo.packageName
+        val orderedPackages = apps.map { it.activityInfo.packageName }.toMutableList()
+        val index = orderedPackages.indexOf(pkg)
+        val isFavorite = (prefs.getStringSet("favorites", emptySet()) ?: emptySet()).contains(pkg)
+        val choices = arrayOf(
+            "Move to top", "Move up", "Move down", "Move to bottom",
+            if (isFavorite) "Remove from Favorites" else "Add to Favorites"
+        )
+        AlertDialog.Builder(this)
+            .setTitle(info.loadLabel(pm).toString())
+            .setItems(choices) { _, which ->
+                when (which) {
+                    0 -> moveApp(pkg, 0)
+                    1 -> if (index > 0) moveApp(pkg, index - 1)
+                    2 -> if (index >= 0 && index < orderedPackages.lastIndex) moveApp(pkg, index + 1)
+                    3 -> moveApp(pkg, orderedPackages.lastIndex)
+                    4 -> toggleFavorite(pkg)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun moveApp(pkg: String, targetIndex: Int) {
+        val ordered = apps.map { it.activityInfo.packageName }.toMutableList()
+        val oldIndex = ordered.indexOf(pkg)
+        if (oldIndex < 0 || ordered.isEmpty()) return
+        ordered.removeAt(oldIndex)
+        ordered.add(targetIndex.coerceIn(0, ordered.size), pkg)
+        prefs.edit().putString("app_order", ordered.joinToString("|")).apply()
+        loadApps()
+        android.widget.Toast.makeText(this, "App order saved", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun toggleFavorite(pkg: String) {
@@ -233,16 +287,31 @@ class HomeActivity : Activity() {
     }
 
     private fun showSettings() {
-        val choices = arrayOf("Refresh weather", "Clear recently used apps", "Reload app list")
+        val choices = arrayOf("Arrange apps", "Reset app arrangement", "Refresh weather", "Clear recently used apps", "Reload app list")
         AlertDialog.Builder(this)
             .setTitle("Home settings")
             .setItems(choices) { _, which ->
                 when (which) {
-                    0 -> { weather.text = "Weather loading…"; fetchWeather() }
-                    1 -> { prefs.edit().remove("recent").apply(); rebuildRows() }
-                    2 -> loadApps()
+                    0 -> showArrangeApps()
+                    1 -> AlertDialog.Builder(this).setTitle("Reset app order?")
+                        .setMessage("All apps will return to alphabetical order.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Reset") { _, _ -> prefs.edit().remove("app_order").apply(); loadApps() }
+                        .show()
+                    2 -> { weather.text = "Weather loading…"; fetchWeather() }
+                    3 -> { prefs.edit().remove("recent").apply(); rebuildRows() }
+                    4 -> loadApps()
                 }
             }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showArrangeApps() {
+        val labels = apps.map { it.loadLabel(pm).toString() }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Choose an app to arrange")
+            .setItems(labels) { _, which -> showAppOptions(apps[which]) }
             .setNegativeButton("Close", null)
             .show()
     }
