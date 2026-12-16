@@ -105,7 +105,7 @@ class HomeActivity : Activity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if ((keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_SETTINGS) &&
-            event.action == KeyEvent.ACTION_DOWN) {
+            event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             val selectedApp = currentFocus?.tag as? android.content.pm.ResolveInfo
             if (selectedApp != null) {
                 showAppOptions(selectedApp)
