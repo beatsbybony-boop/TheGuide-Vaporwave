@@ -91,7 +91,7 @@ class HomeActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        favoritesRow = addSection(content, "FAVORITES", "Hold OK on an app to add or remove it")
+        favoritesRow = addSection(content, "FAVORITES", "Press the remote menu button for app options")
         recentRow = addSection(content, "RECENTLY USED", "Your last opened apps appear here")
         allAppsRow = addSection(content, "ALL APPS", "Scroll sideways to see every installed app")
 
@@ -101,6 +101,18 @@ class HomeActivity : Activity() {
         handler.postDelayed(clockTick, 30_000)
         fetchWeather()
         root.requestFocus()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if ((keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_SETTINGS) &&
+            event.action == KeyEvent.ACTION_DOWN) {
+            val selectedApp = currentFocus?.tag as? android.content.pm.ResolveInfo
+            if (selectedApp != null) {
+                showAppOptions(selectedApp)
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun addSection(parent: LinearLayout, heading: String, hint: String): LinearLayout {
@@ -157,7 +169,7 @@ class HomeActivity : Activity() {
         val favoriteApps = apps.filter { favoritePackages.contains(it.activityInfo.packageName) }
         val recentApps = recentPackages.distinct().mapNotNull { appByPackage[it] }
 
-        if (favoriteApps.isEmpty()) addEmptyMessage(favoritesRow, "No favorites yet — hold OK on an app below")
+        if (favoriteApps.isEmpty()) addEmptyMessage(favoritesRow, "No favorites yet — use the remote menu button on an app")
         else favoriteApps.forEach { favoritesRow.addView(createTile(it, true)) }
 
         if (recentApps.isEmpty()) addEmptyMessage(recentRow, "Apps you open will show up here")
@@ -181,29 +193,13 @@ class HomeActivity : Activity() {
             gravity = Gravity.CENTER
             isFocusable = true
             isClickable = true
-            isLongClickable = true
+            tag = info
             background = tileBackground(false)
             setPadding(dp(7), dp(6), dp(7), dp(5))
             onFocusChangeListener = View.OnFocusChangeListener { v, focused -> v.background = tileBackground(focused) }
             setOnClickListener { launchApp(info) }
-            var longPressHandled = false
-            setOnLongClickListener {
-                longPressHandled = true
-                showAppOptions(info)
-                true
-            }
-            setOnKeyListener { _, keyCode, event ->
-                if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) &&
-                    event.action == KeyEvent.ACTION_DOWN && event.isLongPress && !longPressHandled) {
-                    longPressHandled = true
-                    showAppOptions(info)
-                    true
-                } else {
-                    if (event.action == KeyEvent.ACTION_UP) longPressHandled = false
-                    false
-                }
-            }
-            contentDescription = info.loadLabel(pm).toString() + if (favorite) ", favorite. Hold select for app options." else ". Hold select for app options."
+            contentDescription = info.loadLabel(pm).toString() +
+                if (favorite) ", favorite. Press the remote menu button for app options." else ". Press the remote menu button for app options."
         }
         val icon = ImageView(this).apply {
             setImageDrawable(info.loadIcon(pm))
